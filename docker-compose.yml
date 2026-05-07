@@ -1,0 +1,55 @@
+services:
+  ecommerce-db:
+    image: postgres:16
+    container_name: ecommerce-db
+    environment:
+      POSTGRES_DB: ecommercedb
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - ecommerce-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d ecommercedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  java-inventory-service:
+    build:
+      context: ./java-inventory-service
+      dockerfile: Dockerfile
+    container_name: java-inventory-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ecommerce-db:5432/ecommercedb
+      SPRING_DATASOURCE_USERNAME: admin
+      SPRING_DATASOURCE_PASSWORD: secret_password
+    ports:
+      - "8080:8080"
+    depends_on:
+      ecommerce-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  dotnet-sales-app:
+    build:
+      context: ./dotnet-sales-app
+      dockerfile: Dockerfile
+    container_name: dotnet-sales-app
+    environment:
+      BACKEND_URL: http://java-inventory-service:8080
+    depends_on:
+      java-inventory-service:
+        condition: service_healthy
+    tty: true
+    stdin_open: true
+
+volumes:
+  ecommerce-db-data:
